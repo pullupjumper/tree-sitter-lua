@@ -1,0 +1,190 @@
+================================================================================
+hover_declaration: field with builtin and custom types
+================================================================================
+
+(field) foo: string
+(field) Foo.bar?: integer|nil = 42
+(field) config.zones: table<string, ZoneConfig>
+(field) units: Unit[]
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (hover_declaration
+    (hover_tag
+      kind: (identifier))
+    name: (identifier)
+    type: (hover_type
+      (hover_type_primary
+        (hover_type_name
+          (hover_type_identifier)))))
+  (hover_declaration
+    (hover_tag
+      kind: (identifier))
+    name: (hover_dot_name
+      table: (identifier)
+      field: (hover_field_name))
+    type: (hover_type
+      (hover_union_type
+        (hover_type
+          (hover_type_primary
+            (hover_type_name
+              (hover_type_identifier))))
+        (hover_type
+          (hover_type_primary
+            (hover_literal_type
+              (nil))))))
+    value: (number))
+  (hover_declaration
+    (hover_tag
+      kind: (identifier))
+    name: (hover_dot_name
+      table: (identifier)
+      field: (hover_field_name))
+    type: (hover_type
+      (hover_type_primary
+        (hover_generic_type
+          base: (hover_type_name
+            (hover_type_identifier))
+          (hover_generic_args
+            (hover_type
+              (hover_type_primary
+                (hover_type_name
+                  (hover_type_identifier))))
+            (hover_type
+              (hover_type_primary
+                (hover_type_name
+                  (hover_type_identifier)))))))))
+  (hover_declaration
+    (hover_tag
+      kind: (identifier))
+    name: (identifier)
+    type: (hover_type
+      (hover_array_type
+        (hover_type
+          (hover_type_primary
+            (hover_type_name
+              (hover_type_identifier))))))))
+
+================================================================================
+hover_declaration: table type preview
+================================================================================
+
+(field) landingOps: {
+    checkInterval: integer = 300,
+    enabled?: boolean = true,
+    [string]: ZoneConfig,
+    ...(+3)
+}
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (hover_declaration
+    (hover_tag
+      kind: (identifier))
+    name: (identifier)
+    type: (hover_type
+      (hover_type_primary
+        (hover_table_type
+          (hover_table_field
+            name: (identifier)
+            type: (hover_type
+              (hover_type_primary
+                (hover_type_name
+                  (hover_type_identifier))))
+            value: (number))
+          (hover_table_field
+            name: (identifier)
+            type: (hover_type
+              (hover_type_primary
+                (hover_type_name
+                  (hover_type_identifier))))
+            value: (true))
+          (hover_table_field
+            key: (hover_type
+              (hover_type_primary
+                (hover_type_name
+                  (hover_type_identifier))))
+            type: (hover_type
+              (hover_type_primary
+                (hover_type_name
+                  (hover_type_identifier)))))
+          (hover_table_field
+            (number)))))))
+
+================================================================================
+hover_function_signature: method and returns
+================================================================================
+
+(method) function Unit:setCourse(course: table, opt?: boolean)
+  -> ok: boolean
+  -> err: string?
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (hover_function_signature
+    (hover_tag
+      kind: (identifier))
+    name: (method_index_expression
+      table: (identifier)
+      method: (identifier))
+    parameters: (hover_parameters
+      (hover_parameter
+        name: (identifier)
+        type: (hover_type
+          (hover_type_primary
+            (hover_type_name
+              (hover_type_identifier)))))
+      (hover_parameter
+        name: (identifier)
+        type: (hover_type
+          (hover_type_primary
+            (hover_type_name
+              (hover_type_identifier))))))
+    (hover_return
+      name: (identifier)
+      type: (hover_type
+        (hover_type_primary
+          (hover_type_name
+            (hover_type_identifier)))))
+    (hover_return
+      name: (identifier)
+      type: (hover_type
+        (hover_optional_type
+          (hover_type
+            (hover_type_primary
+              (hover_type_name
+                (hover_type_identifier)))))))))
+
+================================================================================
+normal lua identifiers unaffected by hover keywords
+================================================================================
+
+local fun = 1
+local async = true
+local field = "x"
+
+--------------------------------------------------------------------------------
+
+(chunk
+  local_declaration: (variable_declaration
+    (assignment_statement
+      (variable_list
+        name: (identifier))
+      (expression_list
+        value: (number))))
+  local_declaration: (variable_declaration
+    (assignment_statement
+      (variable_list
+        name: (identifier))
+      (expression_list
+        value: (true))))
+  local_declaration: (variable_declaration
+    (assignment_statement
+      (variable_list
+        name: (identifier))
+      (expression_list
+        value: (string
+          content: (string_content))))))

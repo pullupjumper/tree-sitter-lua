@@ -49,6 +49,19 @@ export default grammar({
 
   supertypes: ($) => [$.statement, $.expression, $.declaration, $.variable],
 
+  conflicts: ($) => [
+    [$.variable, $.hover_tag],
+    [$._contextual_keyword, $.hover_tag],
+    [$._parameter_list, $.hover_parameter],
+    [$._vararg_parameter, $.hover_parameter],
+    [$._parameter_list, $._hover_untyped_parameter, $.hover_parameter],
+    [$._hover_untyped_parameter, $.hover_parameter],
+    [$._hover_typed_parameter, $.hover_parameter],
+    [$.hover_return, $.hover_type_name],
+    [$.hover_return, $.hover_literal_type],
+    [$.hover_type_name, $.hover_function_type],
+  ],
+
   word: ($) => $.identifier,
 
   rules: {
@@ -103,6 +116,8 @@ export default grammar({
         $.if_statement,
         $.for_statement,
         $.declaration,
+        $.hover_declaration,
+        $.hover_function_signature,
       ),
 
     // retstat ::= return [explist] [';']
@@ -608,9 +623,9 @@ export default grammar({
     // Name
     identifier: (_) => {
       const identifier_start =
-        /[^\p{Control}\s+\-*/%^#&~|<>=(){}\[\];:,.\\'"\d]/;
+        /[^\p{Control}\s+\-*/%^#&~|<>=(){}\[\];:,.?\\'"\d]/;
       const identifier_continue =
-        /[^\p{Control}\s+\-*/%^#&~|<>=(){}\[\];:,.\\'"]*/;
+        /[^\p{Control}\s+\-*/%^#&~|<>=(){}\[\];:,.?\\'"]*/;
       return token(seq(identifier_start, identifier_continue));
     },
 
@@ -630,5 +645,228 @@ export default grammar({
 
     // only `global` for now
     _contextual_keyword: (_) => 'global',
+
+    // --- LuaLS Hover Syntax ---
+    hover_tag: ($) =>
+      seq('(', field('kind', choice('local', 'global', $.identifier)), ')'),
+
+    hover_declaration: ($) =>
+      choice(
+        seq(
+          repeat1($.hover_tag),
+          field('name', $._hover_target),
+          optional('?'),
+          optional(seq(':', field('type', $.hover_type))),
+          optional(seq('=', field('value', $.expression)))
+        ),
+        seq(
+          choice('local', 'global'),
+          field('name', $.identifier),
+          optional('?'),
+          ':',
+          field('type', $.hover_type),
+          optional(seq('=', field('value', $.expression)))
+        )
+      ),
+
+    _hover_target: ($) =>
+      choice(
+        $.identifier,
+        $.vararg_expression,
+        $.hover_dot_name,
+        $.hover_bracket_name
+      ),
+
+    hover_dot_name: ($) =>
+      seq(
+        field('table', $._hover_target),
+        '.',
+        field('field', alias($.identifier, $.hover_field_name))
+      ),
+
+    hover_bracket_name: ($) =>
+      seq(
+        optional(field('table', $._hover_target)),
+        '[',
+        field('key', $.expression),
+        ']'
+      ),
+
+    hover_function_signature: ($) =>
+      choice(
+        seq(
+          repeat1($.hover_tag),
+          optional(choice('local', 'global')),
+          'function',
+          field('name', $._function_name),
+          field('parameters', $.hover_parameters),
+          repeat($.hover_return)
+        ),
+        seq(
+          'function',
+          field('name', $._function_name),
+          field('parameters', $.hover_parameters),
+          repeat1($.hover_return)
+        ),
+        seq(
+          'function',
+          field('name', $._function_name),
+          field('parameters', alias($._hover_typed_parameters, $.hover_parameters))
+        ),
+        seq(
+          choice('local', 'global'),
+          'function',
+          field('name', $.identifier),
+          field('parameters', $.hover_parameters),
+          repeat1($.hover_return)
+        ),
+        seq(
+          choice('local', 'global'),
+          'function',
+          field('name', $.identifier),
+          field('parameters', alias($._hover_typed_parameters, $.hover_parameters))
+        )
+      ),
+
+    hover_parameters: ($) =>
+      seq('(', optional(list_seq($.hover_parameter, ',')), ')'),
+
+    _hover_typed_parameters: ($) =>
+      seq(
+        '(',
+        repeat(seq(alias($._hover_untyped_parameter, $.hover_parameter), ',')),
+        alias($._hover_typed_parameter, $.hover_parameter),
+        repeat(seq(',', $.hover_parameter)),
+        ')'
+      ),
+
+    _hover_untyped_parameter: ($) =>
+      field('name', choice($.identifier, $.vararg_expression)),
+
+    _hover_typed_parameter: ($) =>
+      seq(
+        field('name', choice($.identifier, $.vararg_expression)),
+        choice(
+          seq('?', optional(seq(':', field('type', $.hover_type)))),
+          seq(':', field('type', $.hover_type))
+        )
+      ),
+
+    hover_parameter: ($) =>
+      seq(
+        field('name', choice($.identifier, $.vararg_expression)),
+        optional('?'),
+        optional(seq(':', field('type', $.hover_type)))
+      ),
+
+    hover_return: ($) =>
+      seq(
+        '->',
+        list_seq(
+          choice(
+            seq(field('index', $.number), field('type', $.hover_type)),
+            seq(
+              field('name', $.identifier),
+              optional('?'),
+              ':',
+              field('type', $.hover_type)
+            ),
+            field('type', $.hover_type)
+          ),
+          ','
+        )
+      ),
+
+    hover_type: ($) =>
+      choice(
+        $.hover_union_type,
+        $.hover_leading_union_type,
+        $.hover_intersection_type,
+        $.hover_optional_type,
+        $.hover_array_type,
+        $.hover_type_primary
+      ),
+
+    hover_union_type: ($) =>
+      prec.left(1, seq($.hover_type, '|', $.hover_type)),
+
+    hover_leading_union_type: ($) => prec.right(1, seq('|', $.hover_type)),
+
+    hover_intersection_type: ($) =>
+      prec.left(2, seq($.hover_type, '&', $.hover_type)),
+
+    hover_optional_type: ($) => prec(3, seq($.hover_type, '?')),
+
+    hover_array_type: ($) => prec(3, seq($.hover_type, '[', ']')),
+
+    hover_type_primary: ($) =>
+      choice(
+        $.hover_function_type,
+        $.hover_generic_type,
+        $.hover_table_type,
+        $.hover_parenthesized_type,
+        $.hover_literal_type,
+        $.hover_type_name,
+        $.vararg_expression
+      ),
+
+    hover_function_type: ($) =>
+      prec.right(
+        seq(
+          optional(alias($.identifier, $.hover_type_keyword)),
+          alias($.identifier, $.hover_type_keyword),
+          optional($.hover_generic_args),
+          field(
+            'parameters',
+            alias($._hover_immediate_parameters, $.hover_parameters)
+          ),
+          optional(seq(':', list_seq($.hover_type, ',')))
+        )
+      ),
+
+    _hover_immediate_parameters: ($) =>
+      seq(token.immediate('('), optional(list_seq($.hover_parameter, ',')), ')'),
+
+    hover_generic_type: ($) =>
+      seq(field('base', $.hover_type_name), $.hover_generic_args),
+
+    hover_generic_args: ($) =>
+      seq('<', list_seq($.hover_type, ','), '>'),
+
+    hover_table_type: ($) =>
+      seq(
+        '{',
+        optional(list_seq($.hover_table_field, choice(',', ';'), true)),
+        '}'
+      ),
+
+    hover_table_field: ($) =>
+      choice(
+        seq(
+          field('name', choice($._contextual_keyword, $.identifier)),
+          optional('?'),
+          ':',
+          field('type', $.hover_type),
+          optional(seq('=', field('value', $.expression)))
+        ),
+        seq(
+          '[',
+          field('key', $.hover_type),
+          ']',
+          optional('?'),
+          ':',
+          field('type', $.hover_type),
+          optional(seq('=', field('value', $.expression)))
+        ),
+        seq('...', optional(seq('(', '+', $.number, ')')))
+      ),
+
+    hover_parenthesized_type: ($) => seq('(', $.hover_type, ')'),
+
+    hover_literal_type: ($) =>
+      choice($.string, $.number, seq('-', $.number), $.true, $.false, $.nil),
+
+    hover_type_name: ($) =>
+      list_seq(alias($.identifier, $.hover_type_identifier), '.'),
   },
 });
